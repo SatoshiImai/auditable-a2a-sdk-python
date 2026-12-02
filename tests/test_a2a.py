@@ -189,7 +189,7 @@ class _World:
 
     async def open(self) -> AuditRequest:
         """Open a session at the audit host, as the Client's request carries it."""
-        session_id, auth = await self.host.open_session(delegate=_AGENT, expires_at='2026-11-15T00:00:00Z')
+        session_id, auth = await self.host.open_session(delegate=_AGENT, expires_at='2099-11-15T00:00:00Z')
         return AuditRequest.model_validate(
             {
                 'auditEndpoint': {
@@ -199,7 +199,7 @@ class _World:
                 'sessionId': session_id,
                 'level': 'L1',
                 'countersign': 'none',
-                'expiresAt': '2026-11-15T00:00:00Z',
+                'expiresAt': '2099-11-15T00:00:00Z',
             }
         )
         # end def

@@ -227,7 +227,7 @@ async def _setup(level: Level = Level.L2, countersign: Countersign = Countersign
     l2 = level == Level.L2
     session_id, auth = await host.open_session(
         delegate='https://agent.example',
-        expires_at='2026-11-15T00:00:00Z',
+        expires_at='2099-11-15T00:00:00Z',
         attestation_keys=_AGENT_KEYS if l2 else None,
         key_snapshot={'keys': [_ordinary_jwk('a1', agent_key.public_key, KeyRole.TOOL)]} if l2 else None,
         host_keys=_HOST_KEYS if countersigned else None,
@@ -239,7 +239,7 @@ async def _setup(level: Level = Level.L2, countersign: Countersign = Countersign
             'sessionId': session_id,
             'level': level,
             'countersign': countersign,
-            'expiresAt': '2026-11-15T00:00:00Z',
+            'expiresAt': '2099-11-15T00:00:00Z',
             **({'hostKeys': _HOST_KEYS} if countersigned else {}),
         }
     )

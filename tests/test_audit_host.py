@@ -17,7 +17,7 @@ from auditable_a2a.session_store import InMemorySessionStore, SessionState, Sess
 
 _JWKS_URL = 'https://agent.example/.well-known/jwks.json'
 _TASK = 'task-1'
-_EXPIRES = '2026-11-15T00:00:00Z'
+_EXPIRES = '2099-11-15T00:00:00Z'
 
 
 class _Clock:

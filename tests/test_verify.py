@@ -106,7 +106,7 @@ class _Sender:
 async def _l1() -> tuple[A2aAuditHost, str, _Sender]:
     """An L1 audit host with one session open."""
     host = A2aAuditHost.create('client-a', Level.L1, Countersign.NONE, store=InMemorySessionStore(), clock=_Clock())
-    session_id, auth = await host.open_session(delegate='https://agent.example', expires_at='2026-11-15T00:00:00Z')
+    session_id, auth = await host.open_session(delegate='https://agent.example', expires_at='2099-11-15T00:00:00Z')
     return host, session_id, _Sender(host, auth.scheme, auth.credentials)
     # end def
 
@@ -224,7 +224,7 @@ async def test_one_key_per_session() -> None:
     host = A2aAuditHost.create('client-a', Level.L2, Countersign.NONE, store=InMemorySessionStore(), clock=_Clock())
     session_id, auth = await host.open_session(
         delegate='https://agent.example',
-        expires_at='2026-11-15T00:00:00Z',
+        expires_at='2099-11-15T00:00:00Z',
         attestation_keys=_AGENT_KEYS,
         key_snapshot={'keys': [jwk]},
     )

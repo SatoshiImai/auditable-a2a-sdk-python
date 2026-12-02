@@ -42,7 +42,7 @@ _REQUEST = AuditRequest.model_validate(
         'level': 'L2',
         'countersign': 'host',
         'hostKeys': 'https://audit.client.example/keys.json',
-        'expiresAt': '2026-11-15T00:00:00Z',
+        'expiresAt': '2099-11-15T00:00:00Z',
     }
 )
 _PARAMS = AgentCardParams.model_validate(
@@ -113,7 +113,7 @@ class TestNewTask:
         # end def
 
     async def test_rejects_a_schema_invalid_audit_request_at_the_field(self) -> None:
-        wire = _REQUEST.to_wire() | {'expiresAt': '2026-11-15'}
+        wire = _REQUEST.to_wire() | {'expiresAt': '2099-11-15'}
         admission = await _admit(metadata={EXTENSION_URI: {'auditRequest': wire}})
         assert admission.rejection.field == f'{_FIELD}.auditRequest.expiresAt'
         # end def
@@ -250,10 +250,10 @@ def test_expires_at_requires_seconds_as_rfc_3339_does() -> None:
         'sessionId': '0199a3e1-0000-7000-8000-000000000001',
         'level': 'L1',
         'countersign': 'none',
-        'expiresAt': '2026-11-15T00:00:00Z',
+        'expiresAt': '2099-11-15T00:00:00Z',
     }
     AuditRequest.model_validate(request)
     with pytest.raises(ValidationError):
-        AuditRequest.model_validate({**request, 'expiresAt': '2026-11-15T00:00Z'})
+        AuditRequest.model_validate({**request, 'expiresAt': '2099-11-15T00:00Z'})
         # end with
     # end def
