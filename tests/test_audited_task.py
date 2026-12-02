@@ -1,5 +1,6 @@
 """The Server Agent's side (§6, §8), run against this SDK's audit host over its ASGI endpoint."""
 
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -33,6 +34,11 @@ class _Clock:
         """Return the next timestamp."""
         self._n += 1
         return (datetime(2026, 10, 15, tzinfo=UTC) + timedelta(seconds=self._n)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        # end def
+
+    def new_id(self) -> str:
+        """Return a fresh event id."""
+        return str(uuid.uuid4())
         # end def
 
     # end class
@@ -136,6 +142,7 @@ async def _setup(
         signer=Ed25519Signer.from_tool_key(agent_key) if l2 else None,
         host_key_snapshot=host_keys if countersigned else None,
         fetch_host_keys=fetch_host_keys if countersigned else None,
+        deps=_Clock(),
     )
     return host, task, network, session_id
     # end def

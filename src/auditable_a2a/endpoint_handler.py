@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any, Final
 
 from auditable_a2a.audit_host import A2aAuditHost
+from auditable_a2a.wire import wire_json
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ async def _respond(
     send: Send, status: int, body: object | None, headers: list[tuple[bytes, bytes]] | None = None
 ) -> None:
     """Send one HTTP response, JSON when there is a body."""
-    payload = b'' if body is None else json.dumps(body, ensure_ascii=False).encode('utf-8')
+    payload = b'' if body is None else wire_json(body)
     response_headers = list(headers or [])
     if body is not None:
         response_headers.append((b'content-type', b'application/json'))

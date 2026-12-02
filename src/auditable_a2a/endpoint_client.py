@@ -25,6 +25,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from auditable_a2a.models import AuthenticationInfo, Countersign, Level, SessionPosition
 from auditable_a2a.self_ledger import JournalEntry, SelfLedgerError
+from auditable_a2a.wire import wire_json
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +310,7 @@ class AuditEndpointClient:
         status: int | None = None
         with anyio.move_on_after(self._timeout):
             try:
-                status, raw = await self._post_once(self._url, headers, json.dumps(body).encode('utf-8'))
+                status, raw = await self._post_once(self._url, headers, wire_json(body))
             except Exception:
                 # Nothing was answered: a failure to record (§6.2, §6.4). A cancellation is not caught.
                 logger.warning('the audit endpoint did not answer', exc_info=True)

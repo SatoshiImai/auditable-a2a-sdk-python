@@ -79,6 +79,11 @@ class _Clock:
         return f'2026-10-15T00:00:{self._n:02d}.000Z'
         # end def
 
+    def new_id(self) -> str:
+        """Return a fresh event id."""
+        return str(uuid.uuid4())
+        # end def
+
     # end class
 
 
@@ -149,7 +154,7 @@ class _Executor:
             # end if
         if audit is not None and audit.request is not None:
             self.sessions[audit.request.sessionId] = task_id
-            task = AuditedTask(task_id=task_id, request=audit.request, post=self.audit.post, timeout=0.1)
+            task = AuditedTask(task_id=task_id, request=audit.request, post=self.audit.post, timeout=0.1, deps=_Clock())
             try:
                 async with task.action('db.read', _TABLE, mutates=False, egress=False):
                     pass
