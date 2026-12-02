@@ -1,5 +1,6 @@
 """The Server Agent's side (§6, §8), run against this SDK's audit host over its ASGI endpoint."""
 
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -33,6 +34,11 @@ class _Clock:
         """Return the next timestamp."""
         self._n += 1
         return (datetime(2026, 10, 15, tzinfo=UTC) + timedelta(seconds=self._n)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        # end def
+
+    def new_id(self) -> str:
+        """Return a fresh event id."""
+        return str(uuid.uuid4())
         # end def
 
     # end class
@@ -104,7 +110,7 @@ async def _setup(
     l2 = level == Level.L2
     session_id, auth = await host.open_session(
         delegate='https://agent.example',
-        expires_at='2099-11-15T00:00:00Z',
+        expires_at='2026-11-15T00:00:00Z',
         attestation_keys=_AGENT_KEYS if l2 else None,
         key_snapshot={'keys': [_ordinary_jwk('a1', agent_key.public_key, KeyRole.TOOL)]} if l2 else None,
         host_keys=_HOST_KEYS if countersigned else None,
@@ -118,7 +124,7 @@ async def _setup(
             'sessionId': session_id,
             'level': level,
             'countersign': countersign,
-            'expiresAt': '2099-11-15T00:00:00Z',
+            'expiresAt': '2026-11-15T00:00:00Z',
             **({'hostKeys': _HOST_KEYS} if countersigned else {}),
         }
     )
@@ -136,6 +142,7 @@ async def _setup(
         signer=Ed25519Signer.from_tool_key(agent_key) if l2 else None,
         host_key_snapshot=host_keys if countersigned else None,
         fetch_host_keys=fetch_host_keys if countersigned else None,
+        deps=_Clock(),
     )
     return host, task, network, session_id
     # end def
@@ -271,7 +278,7 @@ async def test_a_countersigning_key_not_named_under_host_keys_is_refused_before_
     )
     with pytest.raises(ValueError, match='§7.1'):
         await host.open_session(
-            delegate='https://agent.example', expires_at='2099-11-15T00:00:00Z', host_keys=_HOST_KEYS
+            delegate='https://agent.example', expires_at='2026-11-15T00:00:00Z', host_keys=_HOST_KEYS
         )
         # end with
     # end def

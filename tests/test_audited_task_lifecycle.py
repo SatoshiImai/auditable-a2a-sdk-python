@@ -33,7 +33,7 @@ _ENDPOINT = 'https://audit.client.example/a2a'
 _HOST_KEYS = 'https://audit.client.example/keys.json'
 _TASK = 'task-1'
 _TABLE: dict[str, object] = {'kind': 'table', 'ref': 'customers'}
-_EXPIRES = '2099-11-15T00:00:00Z'
+_EXPIRES = '2026-11-15T00:00:00Z'
 
 Rule = Callable[[dict[str, Any]], Awaitable[int | None]]
 """Inspect a submission's event; hold it back, or answer it with a status instead of passing it on."""

@@ -69,7 +69,7 @@ _REQUEST = {
     'level': 'L2',
     'countersign': 'host',
     'hostKeys': 'https://a.example/k',
-    'expiresAt': '2099-11-15T00:00:00Z',
+    'expiresAt': '2026-11-15T00:00:00Z',
 }
 _LAST = {
     'seq': 1,
