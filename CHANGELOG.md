@@ -3,6 +3,14 @@
 Changes to the Auditable A2A Python SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.2 - 2026-12-02
+
+- The endpoint client and the endpoint handler write their JSON bodies as UTF-8. The client escaped non-ASCII as
+  `\uXXXX`, six bytes where UTF-8 takes three, so a record disclosing Japanese went out larger than it is; the
+  handler already wrote UTF-8 but failed to write a body holding a lone surrogate, which has no UTF-8 form. Both now
+  write UTF-8 and a lone surrogate as its JSON escape where it stands. No record, digest or signature changes: they
+  are taken of the canonical form, not the wire.
+
 ## 0.1.1 - 2026-10-20
 
 - `A2aAuditHost.open_session` refuses a countersigning key whose id is not `{hostKeys}#{kid}` (§7.1, §10.2).
