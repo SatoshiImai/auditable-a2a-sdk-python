@@ -3,6 +3,12 @@
 Changes to the Auditable A2A Python SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.3 - 2026-12-02
+
+- Depends on `auditable-mcp-sdk` `v0.4.1`, which writes the MCP Streamable HTTP wire as UTF-8. The requirement names
+  the a-MCP SDK by its git tag, so an application installing a-MCP `v0.4.1` beside this SDK at 0.1.2 met two URLs
+  for one package and could not resolve. No record, digest or signature changes.
+
 ## 0.1.2 - 2026-12-02
 
 - The endpoint client and the endpoint handler write their JSON bodies as UTF-8. The client escaped non-ASCII as
