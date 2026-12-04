@@ -5,12 +5,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from auditable_mcp import SPEC_VERSION, InMemoryLedgerRepository, RepositoryError
+from auditable_mcp import InMemoryLedgerRepository, RepositoryError
 from auditable_mcp.l2 import Ed25519Signer, generate_tool_key, public_jwk
 from auditable_mcp.l2.algorithms import KeyRole, SignatureAlgorithm
 from auditable_mcp.ledger import SealedRecord
 
-from auditable_a2a import EXTENSION_URI, Countersign, Level, execution_report, key_id_of
+from auditable_a2a import AMCP_SPEC_VERSION, EXTENSION_URI, Countersign, Level, execution_report, key_id_of
 from auditable_a2a.audit_host import A2aAuditHost, IssuedAuthentication
 from auditable_a2a.endpoint_handler import AsgiApp, create_audit_endpoint_handler
 from auditable_a2a.session_store import InMemorySessionStore, SessionState, SessionStoreError
@@ -47,7 +47,7 @@ def _event(session_id: str, n: int, outcome: str = 'attempted', **extra: object)
     """Build a wire event of the session."""
     return {
         'id': _id(n),
-        'spec_version': SPEC_VERSION,
+        'spec_version': AMCP_SPEC_VERSION,
         'ts': '2026-10-15T00:00:00.000Z',
         'session_id': session_id,
         'action_type': 'db.read',

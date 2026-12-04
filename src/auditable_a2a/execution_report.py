@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final, Literal, TypedDict
 
-from auditable_mcp import SPEC_VERSION
+from auditable_a2a.models import AMCP_SPEC_VERSION
 
 EXECUTION_REPORT_ACTION_TYPE: Final = 'a2a.execution-report'
 AUDIT_SESSION_KIND: Final = 'a2a.audit-session'
@@ -46,7 +46,7 @@ def execution_report(report: ExecutionReportInput, outcome: Literal['attempted',
     """
     return {
         'id': report['id'],
-        'spec_version': SPEC_VERSION,
+        'spec_version': AMCP_SPEC_VERSION,
         'ts': report['ts'],
         'session_id': report['sessionId'],
         'action_type': EXECUTION_REPORT_ACTION_TYPE,

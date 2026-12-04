@@ -5,11 +5,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from auditable_mcp import SPEC_VERSION
 from auditable_mcp.l2 import Ed25519Signer, generate_tool_key, public_jwk
 from auditable_mcp.l2.algorithms import KeyRole, SignatureAlgorithm
 
-from auditable_a2a import Countersign, Level, execution_report, key_id_of
+from auditable_a2a import AMCP_SPEC_VERSION, Countersign, Level, execution_report, key_id_of
 from auditable_a2a.audit_host import A2aAuditHost
 from auditable_a2a.endpoint_handler import create_audit_endpoint_handler
 from auditable_a2a.session_store import EndCause, InMemorySessionStore, SessionEnd, SessionState
@@ -46,7 +45,7 @@ def _event(session_id: str, n: int, outcome: str = 'attempted') -> dict[str, obj
     """Build a wire event of the session."""
     return {
         'id': _id(n),
-        'spec_version': SPEC_VERSION,
+        'spec_version': AMCP_SPEC_VERSION,
         'ts': '2026-10-15T00:00:00.000Z',
         'session_id': session_id,
         'action_type': 'db.read',

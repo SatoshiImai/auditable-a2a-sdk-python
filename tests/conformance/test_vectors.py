@@ -6,6 +6,7 @@ import pytest
 from auditable_mcp import WIRE, canonicalize, first_validation_error, sha256_hex
 
 from auditable_a2a import (
+    AMCP_SPEC_VERSION,
     AgentCardParams,
     Countersign,
     HeldState,
@@ -55,7 +56,7 @@ def test_key_id_refuses_a_fragment() -> None:
 def test_execution_report(vector: dict[str, Any]) -> None:
     event = execution_report(vector['input'], vector['outcome'])
     assert event == vector['event']
-    assert first_validation_error(event) is None
+    assert first_validation_error(event, AMCP_SPEC_VERSION) is None
     assert canonicalize(event) == vector['canonical']
     assert sha256_hex(vector['canonical']) == vector['sha256']
     # end def

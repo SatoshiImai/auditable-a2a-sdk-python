@@ -3,6 +3,12 @@
 Changes to the Auditable A2A Python SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.4 - 2026-12-04
+
+- Depends on `auditable-mcp-sdk` `v0.5.0`, which implements `auditable-mcp/0.5`. The events of `auditable-a2a/0.1`
+  stay at `auditable-mcp/0.4`, the version its URI fixes (§4.1): the SDK no longer takes the a-MCP SDK's current
+  version, and emits, ingests and verifies at `AMCP_SPEC_VERSION`. No record, digest or signature changes.
+
 ## 0.1.3 - 2026-12-02
 
 - Depends on `auditable-mcp-sdk` `v0.4.1`, which writes the MCP Streamable HTTP wire as UTF-8. The requirement names

@@ -6,7 +6,7 @@ Pydantic models of the vendored JSON Schemas (`spec/schema/`). Patterns shared w
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Literal, get_args
 
-from auditable_mcp import WireModel
+from auditable_mcp import EARLIER_EMITTED_SPEC_VERSION, WireModel
 from auditable_mcp.models import DATETIME_PATTERN as DATETIME_PATTERN
 from auditable_mcp.models import SESSION_ID_PATTERN as SESSION_ID_PATTERN
 from auditable_mcp.models import UUID_PATTERN
@@ -14,6 +14,8 @@ from pydantic import Field, StrictBool, model_validator
 
 EXTENSION_URI: Final = 'https://timberlandchapel.com/a2a/extensions/auditable-a2a/0.1'
 """This version's extension URI (§4.1)."""
+AMCP_SPEC_VERSION: Final = EARLIER_EMITTED_SPEC_VERSION
+"""The a-MCP version this extension's URI fixes its events at, `auditable-mcp/0.4` (§4.1)."""
 
 EVENT_ID_PATTERN: Final = UUID_PATTERN
 """A lowercase RFC 9562 UUID of versions 1-8, or the nil UUID: an a-MCP event id (a-MCP §4)."""

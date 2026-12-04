@@ -37,6 +37,7 @@ from auditable_a2a.host_keys import FetchHostKeys, HostKeysVerifier
 from auditable_a2a.keys import key_id_of, registry_from_jwks
 from auditable_a2a.models import (
     ABORT_REASONS,
+    AMCP_SPEC_VERSION,
     AUTH_CREDENTIALS_PATTERN,
     AUTH_SCHEME_PATTERN,
     DATETIME_PATTERN,
@@ -96,7 +97,7 @@ from auditable_a2a.verify import (
     verify_a2a_ledger,
 )
 
-__version__ = '0.1.3'
+__version__ = '0.1.4'
 
 __all__ = [
     '__version__',
@@ -113,6 +114,7 @@ __all__ = [
     'AuthenticationInfo',
     'check_position',
     'Countersign',
+    'AMCP_SPEC_VERSION',
     'DATETIME_PATTERN',
     'Declaration',
     'EVENT_ID_PATTERN',
