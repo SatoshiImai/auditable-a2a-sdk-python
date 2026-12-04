@@ -25,6 +25,7 @@ from auditable_a2a.execution_report import AUDIT_SESSION_KIND, EXECUTION_REPORT_
 from auditable_a2a.host_keys import FetchHostKeys, HostKeysVerifier
 from auditable_a2a.models import (
     ABORT_REASONS,
+    AMCP_SPEC_VERSION,
     HOST_REASONS,
     AuditRequest,
     AuditSession,
@@ -319,6 +320,7 @@ class AuditedTask:
             polluted_stop=True,
             countersignature_verifier=verifier,
             require_countersign=countersigned,
+            spec_version=AMCP_SPEC_VERSION,
         )
         # end def
 

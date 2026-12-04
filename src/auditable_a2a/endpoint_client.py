@@ -12,7 +12,6 @@ from typing import Final, Literal
 
 import anyio
 from auditable_mcp import (
-    SPEC_VERSION,
     WIRE,
     AttemptResponse,
     AuditCapability,
@@ -23,7 +22,7 @@ from auditable_mcp import (
 )
 from pydantic import TypeAdapter, ValidationError
 
-from auditable_a2a.models import AuthenticationInfo, Countersign, Level, SessionPosition
+from auditable_a2a.models import AMCP_SPEC_VERSION, AuthenticationInfo, Countersign, Level, SessionPosition
 from auditable_a2a.self_ledger import JournalEntry, SelfLedgerError
 from auditable_a2a.wire import wire_json
 
@@ -94,7 +93,7 @@ class AuditEndpointClient:
         self._token = token
         self._task_id = task_id
         self._host = AuditCapability.model_validate(
-            {'spec_version': SPEC_VERSION, 'level': level, 'attempt': 'request', 'countersign': countersign}
+            {'spec_version': AMCP_SPEC_VERSION, 'level': level, 'attempt': 'request', 'countersign': countersign}
         )
         self._post_once = post
         self._timeout = timeout

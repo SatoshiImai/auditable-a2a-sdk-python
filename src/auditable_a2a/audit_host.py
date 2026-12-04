@@ -15,7 +15,6 @@ from typing import Any, Final
 
 import anyio
 from auditable_mcp import (
-    SPEC_VERSION,
     WIRE,
     AttemptResponse,
     AuditCapability,
@@ -39,7 +38,15 @@ from pydantic import ValidationError
 
 from auditable_a2a.execution_report import EXECUTION_REPORT_ACTION_TYPE, is_execution_report
 from auditable_a2a.keys import registry_from_jwks
-from auditable_a2a.models import EXTENSION_URI, AuditSubmission, AuthenticationInfo, Countersign, Level, SealedPosition
+from auditable_a2a.models import (
+    AMCP_SPEC_VERSION,
+    EXTENSION_URI,
+    AuditSubmission,
+    AuthenticationInfo,
+    Countersign,
+    Level,
+    SealedPosition,
+)
 from auditable_a2a.session_store import (
     EndCause,
     IssuedCredential,
@@ -122,7 +129,7 @@ class A2aAuditHost:
     def _capability(level: Level, countersign: Countersign) -> AuditCapability:
         """The a-MCP capability of a partition at this level and countersignature setting."""
         return AuditCapability.model_validate(
-            {'spec_version': SPEC_VERSION, 'level': level, 'attempt': 'request', 'countersign': countersign}
+            {'spec_version': AMCP_SPEC_VERSION, 'level': level, 'attempt': 'request', 'countersign': countersign}
         )
         # end def
 
