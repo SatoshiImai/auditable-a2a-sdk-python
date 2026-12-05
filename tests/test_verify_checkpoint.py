@@ -144,3 +144,13 @@ async def test_refuses_to_go_on_under_another_countersignature_requirement() -> 
         verify_a2a_ledger(records[3:], sessions, resume_from=first.checkpoint, countersignature_required=True)
         # end with
     # end def
+
+
+async def test_refuses_to_go_on_once_a_level_2_session_first_appears() -> None:
+    records, sessions = await _eventful()
+    first = verify_a2a_ledger(records[:3], sessions)
+    with_level_2 = [*sessions, SessionEvidence(session_id='level-2-session', level=Level.L2)]
+    with pytest.raises(AmcpUsageError):
+        verify_a2a_ledger(records[3:], with_level_2, resume_from=first.checkpoint)
+        # end with
+    # end def
