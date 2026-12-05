@@ -4,12 +4,22 @@ A session of a version this verifier does not implement, or whose version is not
 (§4.1, §11 Inputs); its records are still verified as a-MCP records.
 """
 
+import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
-from auditable_mcp import ExpectedIdentity, KeyRegistryVerifier, KeyRole, SealedRecord, VerifyReport, verify_ledger
+from auditable_mcp import (
+    AmcpUsageError,
+    ExpectedIdentity,
+    KeyRegistryVerifier,
+    KeyRole,
+    SealedRecord,
+    VerifyCheckpoint,
+    VerifyReport,
+    verify_ledger,
+)
 from auditable_mcp.verify import CountersignatureChecker
 
 from auditable_a2a.execution_report import EXECUTION_REPORT_ACTION_TYPE, is_execution_report
@@ -81,6 +91,64 @@ Session = SessionEvidence | SessionState
 """A session as the verifier reads it: the evidence alone, or the whole state an audit host of this SDK keeps."""
 
 
+@dataclass(frozen=True, eq=False)
+class A2aVerifyCheckpoint:
+    """Where a verification of a partition stopped, to go on from once the partition has grown (`resume_from`).
+
+    It stands for a-MCP's checkpoint and what §11's checks read of each record, so that a later verification of
+    the records sealed since reports what one of the whole partition would. Made only by `verify_a2a_ledger`: it
+    always stands on a partition this verifier recomputed from genesis. §11's checks run again over every record
+    read, against the sessions as they stand then, since a session that has since ended changes what they find;
+    only a-MCP's recomputation goes on from where it stopped.
+
+    Attributes:
+        count: How many records the verification has read: the `seq` the next record must carry.
+        computed_digest: The recomputed `record_hash` of the last record read.
+    """
+
+    count: int
+    computed_digest: str
+    # end class
+
+
+@dataclass(frozen=True)
+class _ReadRecord:
+    """What §11's checks read of a record: the fields they compare, and nothing of what an operation carried."""
+
+    seq: int
+    event: Mapping[str, object]
+    # end class
+
+
+@dataclass(frozen=True)
+class _CheckpointState:
+    """What an `A2aVerifyCheckpoint` stands for, out of the caller's reach."""
+
+    amcp: VerifyCheckpoint
+    read: tuple[_ReadRecord, ...]
+    countersignature_required: bool
+    # end class
+
+
+# A checkpoint is a handle; its state is held here, so a caller cannot make one up.
+_CHECKPOINT_STATES: 'weakref.WeakKeyDictionary[A2aVerifyCheckpoint, _CheckpointState]' = weakref.WeakKeyDictionary()
+
+_READ_FIELDS: Final = ('id', 'session_id', 'key_id', 'outcome', 'action_type')
+# An execution report is read whole by `is_execution_report`; it is small, and fixed by §8.6.
+_REPORT_FIELDS: Final = ('mutates', 'egress', 'target_resource', 'action_context')
+
+
+def _read_of(record: SealedRecord) -> _ReadRecord:
+    """What §11's checks read of `record`."""
+    fields = (
+        (*_READ_FIELDS, *_REPORT_FIELDS)
+        if record.event.get('action_type') == EXECUTION_REPORT_ACTION_TYPE
+        else _READ_FIELDS
+    )
+    return _ReadRecord(seq=record.seq, event={name: record.event[name] for name in fields if name in record.event})
+    # end def
+
+
 @dataclass(frozen=True)
 class A2aVerifyReport:
     """a-MCP's verification of the partition and this extension's findings."""
@@ -93,6 +161,8 @@ class A2aVerifyReport:
     """Records sealed after an end caused by a close, listed apart from the findings (§11 check 2, §13.7)."""
     unchecked: list[str] = field(default_factory=list)
     """Checks that applied and could not run, for lack of an input (§11 Inputs)."""
+    checkpoint: A2aVerifyCheckpoint | None = None
+    """Where this verification stopped, to go on from with `resume_from` once the partition has grown."""
 
     @property
     def complete(self) -> bool:
@@ -103,7 +173,7 @@ class A2aVerifyReport:
     # end class
 
 
-_Add = Callable[[A2aFinding, Session, SealedRecord, str], None]
+_Add = Callable[[A2aFinding, Session, _ReadRecord, str], None]
 
 
 def _context(event: Mapping[str, object]) -> Mapping[str, object]:
@@ -121,6 +191,7 @@ def verify_a2a_ledger(
     countersignature_checker: CountersignatureChecker | None = None,
     countersignature_required: bool | None = None,
     expected_identity: ExpectedIdentity | None = None,
+    resume_from: A2aVerifyCheckpoint | None = None,
 ) -> A2aVerifyReport:
     """Verify a partition of a Client's ledger and the sessions sealed in it (§11).
 
@@ -134,9 +205,16 @@ def verify_a2a_ledger(
             any session was opened with `countersign: "host"`.
         expected_identity: The identity the partition is expected to hold, passed to a-MCP's verification
             (a-MCP §10.10).
+        resume_from: Go on from where an earlier verification of the same partition stopped: the `checkpoint` its
+            report returned, with only the records sealed since in `records`. The report is the one a verification
+            of the whole partition would return. Pass the same checker and out-of-band inputs as before.
 
     Returns:
         The report.
+
+    Raises:
+        AmcpUsageError: `resume_from` was not returned by a verification, or whether records must be countersigned
+            has changed since it was (verify the whole partition then).
     """
     unchecked: list[str] = []
     known: list[Session] = []
@@ -181,6 +259,7 @@ def verify_a2a_ledger(
     if countersignature_required is None:
         countersignature_required = any(session.countersign == Countersign.HOST for session in sessions)
         # end if
+    resumed = _resumed_state(resume_from, countersignature_required)
     amcp = verify_ledger(
         records,
         anchored_digest,
@@ -188,20 +267,23 @@ def verify_a2a_ledger(
         signature_checker=signature_checker if any_level_2 else None,
         expected_identity=expected_identity,
         countersignature_required=countersignature_required,
+        resume_from=None if resumed is None else resumed.amcp,
     )
+    # §11's checks read every record of the partition, those read before the checkpoint included.
+    read = (*(() if resumed is None else resumed.read), *(_read_of(record) for record in records))
 
     findings: list[Finding] = []
     resolved_after_end: list[str] = []
     records_after_close: list[RecordAfterClose] = []
 
-    def add(code: A2aFinding, session: Session, record: SealedRecord, detail: str) -> None:
+    def add(code: A2aFinding, session: Session, record: _ReadRecord, detail: str) -> None:
         findings.append(
             Finding(code, TIER1_FALLBACK[code], session.session_id, record.seq, str(record.event.get('id')), detail)
         )
         # end def
 
     for session in known:
-        own = [record for record in records if record.event.get('session_id') == session.session_id]
+        own = [record for record in read if record.event.get('session_id') == session.session_id]
         _check_bound_key(session, own, findings, unchecked)
         records_after_close.extend(_check_after_end(session, own, add, unchecked))
         _check_reports(session, own, add)
@@ -219,23 +301,55 @@ def verify_a2a_ledger(
         # end for
 
     recorded = {session.session_id for session in sessions}
-    for record in records:
+    for record in read:
         session_id = record.event.get('session_id')
         if isinstance(session_id, str) and session_id not in recorded:
             unchecked.append(f'session {session_id}: no session record')
             # end if
         # end for
+    amcp_checkpoint = amcp.checkpoint
+    if amcp_checkpoint is None:
+        raise RuntimeError('a-MCP returned no checkpoint; auditable-mcp-sdk 0.5.1 or later is required')
+        # end if
+    checkpoint = A2aVerifyCheckpoint(count=amcp_checkpoint.count, computed_digest=amcp_checkpoint.computed_digest)
+    _CHECKPOINT_STATES[checkpoint] = _CheckpointState(
+        amcp=amcp_checkpoint, read=read, countersignature_required=countersignature_required
+    )
     return A2aVerifyReport(
         amcp=amcp,
         findings=findings,
         resolved_after_end=resolved_after_end,
         records_after_close=records_after_close,
         unchecked=list(dict.fromkeys(unchecked)),
+        checkpoint=checkpoint,
     )
     # end def
 
 
-def _check_bound_key(session: Session, own: list[SealedRecord], findings: list[Finding], unchecked: list[str]) -> None:
+def _resumed_state(checkpoint: A2aVerifyCheckpoint | None, countersignature_required: bool) -> _CheckpointState | None:
+    """The state a verification goes on from, or None for a verification from genesis.
+
+    Raises:
+        AmcpUsageError: The checkpoint was not returned by a verification, or was made under another countersignature
+            requirement, which decides what a-MCP found before it.
+    """
+    if checkpoint is None:
+        return None
+        # end if
+    state = _CHECKPOINT_STATES.get(checkpoint)
+    if state is None:
+        raise AmcpUsageError('resume_from must be the checkpoint a verification returned, not a made-up position')
+        # end if
+    if state.countersignature_required != countersignature_required:
+        raise AmcpUsageError(
+            'resume_from was made under another countersignature requirement; verify the whole partition instead'
+        )
+        # end if
+    return state
+    # end def
+
+
+def _check_bound_key(session: Session, own: list[_ReadRecord], findings: list[Finding], unchecked: list[str]) -> None:
     """Check 1: under Level 2, every record of the session is under the bound key."""
     if session.level != Level.L2:
         return
@@ -264,7 +378,7 @@ def _check_bound_key(session: Session, own: list[SealedRecord], findings: list[F
 
 
 def _check_after_end(
-    session: Session, own: list[SealedRecord], add: _Add, unchecked: list[str]
+    session: Session, own: list[_ReadRecord], add: _Add, unchecked: list[str]
 ) -> list[RecordAfterClose]:
     """Check 2: nothing sealed after the end that the end refuses; the records sealed after a close, apart."""
     if session.end is None:
@@ -293,7 +407,7 @@ def _check_after_end(
     # end def
 
 
-def _check_reports(session: Session, own: list[SealedRecord], add: _Add) -> None:
+def _check_reports(session: Session, own: list[_ReadRecord], add: _Add) -> None:
     """Check 3: each execution report names an accepted attempt of the session, once."""
     reported: dict[str, int] = {}
     for record in own:
@@ -337,7 +451,7 @@ def _check_reports(session: Session, own: list[SealedRecord], add: _Add) -> None
     # end def
 
 
-def _resolved(attempt_id: str, own: list[SealedRecord]) -> bool:
+def _resolved(attempt_id: str, own: list[_ReadRecord]) -> bool:
     """Check 4: whether an attempt got an outcome or an execution report."""
     return any(
         (record.event.get('id') == attempt_id and record.event.get('outcome') != 'attempted')

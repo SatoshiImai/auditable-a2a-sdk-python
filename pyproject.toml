@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 # itself. The import package is `auditable_a2a`.
 [project]
 name = "auditable-a2a-sdk"
-version = "0.1.4"
+version = "0.1.5"
 description = "Auditable A2A SDK — write-ahead audit of a delegated A2A Task into the Client's ledger (auditable-a2a/0.1, over auditable-mcp/0.4)."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,7 +23,7 @@ classifiers = [
 ]
 # Releases are tags, not PyPI: the a-MCP SDK is pinned to the tag of the version this package implements.
 dependencies = [
-    "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0",
+    "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.1",
     "anyio>=4",
     "pydantic>=2.7",
 ]
