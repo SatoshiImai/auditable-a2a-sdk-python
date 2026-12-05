@@ -397,8 +397,8 @@ def _resumed_state(
         # end if
     if state.level_2 != level_2:
         raise AmcpUsageError(
-            'resume_from was made before any Level-2 session was passed, so its signatures were not checked; '
-            'verify the whole partition instead'
+            'resume_from was made with another answer to whether any Level-2 session is passed, so the signatures '
+            'before it were checked otherwise; verify the whole partition instead'
         )
         # end if
     for session_id, then in state.checked_against.items():

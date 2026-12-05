@@ -405,7 +405,7 @@ Only a-MCP's recomputation goes on from where it stopped (its `resume_from`, wit
 checks of §11 run again over every record read, against the sessions as you pass them then: a session that has
 ended since changes what they find. The checkpoint keeps of each record only the fields those checks read. It is
 made only by a verification, and is refused if made up, once whether records must be countersigned has changed,
-once the first Level-2 session is passed where none was before, or once a session holding records before the
+once a Level-2 session is passed where none was before or none where one was, or once a session holding records before the
 checkpoint is passed otherwise
 (its level, version or key snapshot, or whether it is passed at all). Verify the whole partition then: a-MCP does not
 check again the signatures before the checkpoint, which were checked against the sessions as they were. A session
