@@ -131,20 +131,24 @@ class _CheckpointState:
     countersignature_required: bool
     # For each session a record before the checkpoint belongs to, what its signatures were checked against.
     checked_against: Mapping[str, str]
+    # Whether any Level-2 session was passed, which decides whether a-MCP had a signature checker.
+    level_2: bool
     # end class
 
 
-def _checked_against_of(session: Session | None) -> str:
+def _checked_against_of(sessions: Sequence[Session], session_id: str) -> str:
     """What a session's records were checked against (§5.1), or that it was not passed at all.
 
-    Its level, the version it was opened for, and its key snapshot. a-MCP does not check again what came before a
+    Its level, the version it was opened for, and its key snapshot, for every entry passed under the id: which of
+    them a checker is built from is the verifier's to choose. a-MCP does not check again what came before a
     checkpoint, so a session whose answer would differ now cannot be gone on with.
     """
-    if session is None:
+    entries = [session for session in sessions if session.session_id == session_id]
+    if not entries:
         return 'absent'
         # end if
     return json.dumps(
-        [str(session.level), session.version, session.attestation_keys, session.key_snapshot],
+        [[str(entry.level), entry.version, entry.attestation_keys, entry.key_snapshot] for entry in entries],
         sort_keys=True,
         default=str,
     )
@@ -187,8 +191,10 @@ class A2aVerifyReport:
     """Records sealed after an end caused by a close, listed apart from the findings (§11 check 2, §13.7)."""
     unchecked: list[str] = field(default_factory=list)
     """Checks that applied and could not run, for lack of an input (§11 Inputs)."""
-    checkpoint: A2aVerifyCheckpoint | None = None
-    """Where this verification stopped, to go on from with `resume_from` once the partition has grown."""
+    checkpoint: A2aVerifyCheckpoint | None = field(default=None, compare=False)
+    """Where this verification stopped, to go on from with `resume_from` once the partition has grown.
+
+    Not compared: two reports of the same findings are equal whichever verification made them."""
 
     @property
     def complete(self) -> bool:
@@ -285,8 +291,7 @@ def verify_a2a_ledger(
     if countersignature_required is None:
         countersignature_required = any(session.countersign == Countersign.HOST for session in sessions)
         # end if
-    by_session = {session.session_id: session for session in sessions}
-    resumed = _resumed_state(resume_from, countersignature_required, by_session)
+    resumed = _resumed_state(resume_from, countersignature_required, sessions, any_level_2)
     amcp = verify_ledger(
         records,
         anchored_digest,
@@ -341,9 +346,10 @@ def verify_a2a_ledger(
     checkpoint = A2aVerifyCheckpoint(count=amcp_checkpoint.count, computed_digest=amcp_checkpoint.computed_digest)
     checked_against: dict[str, str] = {}
     for record in read:
-        session_id = record.event.get('session_id')
-        if isinstance(session_id, str) and session_id not in checked_against:
-            checked_against[session_id] = _checked_against_of(by_session.get(session_id))
+        # Named as the signature checker names a record's session.
+        session_id = str(record.event.get('session_id'))
+        if session_id not in checked_against:
+            checked_against[session_id] = _checked_against_of(sessions, session_id)
             # end if
         # end for
     _CHECKPOINT_STATES[checkpoint] = _CheckpointState(
@@ -351,6 +357,7 @@ def verify_a2a_ledger(
         read=read,
         countersignature_required=countersignature_required,
         checked_against=checked_against,
+        level_2=any_level_2,
     )
     return A2aVerifyReport(
         amcp=amcp,
@@ -364,7 +371,10 @@ def verify_a2a_ledger(
 
 
 def _resumed_state(
-    checkpoint: A2aVerifyCheckpoint | None, countersignature_required: bool, by_session: Mapping[str, Session]
+    checkpoint: A2aVerifyCheckpoint | None,
+    countersignature_required: bool,
+    sessions: Sequence[Session],
+    level_2: bool,
 ) -> _CheckpointState | None:
     """The state a verification goes on from, or None for a verification from genesis.
 
@@ -385,8 +395,14 @@ def _resumed_state(
             'resume_from was made under another countersignature requirement; verify the whole partition instead'
         )
         # end if
+    if state.level_2 != level_2:
+        raise AmcpUsageError(
+            'resume_from was made before any Level-2 session was passed, so its signatures were not checked; '
+            'verify the whole partition instead'
+        )
+        # end if
     for session_id, then in state.checked_against.items():
-        if _checked_against_of(by_session.get(session_id)) != then:
+        if _checked_against_of(sessions, session_id) != then:
             raise AmcpUsageError(
                 f'session {session_id} is not passed as it was when resume_from was made (its level, version or key '
                 'snapshot, or whether it is passed at all); verify the whole partition instead'

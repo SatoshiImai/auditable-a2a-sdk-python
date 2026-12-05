@@ -205,3 +205,20 @@ async def test_refuses_what_is_not_a_checkpoint_as_a_usage_error() -> None:
         verify_a2a_ledger(records[1:], sessions, resume_from='checkpoint')  # type: ignore[arg-type]
         # end with
     # end def
+
+
+async def test_reads_every_entry_passed_under_one_session_id_when_it_compares_the_sessions() -> None:
+    records, sessions = await _eventful()
+    one, *others = sessions
+    unversioned = SessionEvidence(session_id=one.session_id, level=Level.L1)
+    first = verify_a2a_ledger(records[:4], [dataclasses.replace(one, key_snapshot={'keys': []}), unversioned, *others])
+    with pytest.raises(AmcpUsageError):
+        verify_a2a_ledger(records[4:], [one, unversioned, *others], resume_from=first.checkpoint)
+        # end with
+    # end def
+
+
+async def test_two_reports_of_the_same_findings_are_equal_whichever_verification_made_them() -> None:
+    records, sessions = await _eventful()
+    assert verify_a2a_ledger(records, sessions) == verify_a2a_ledger(records, sessions)
+    # end def
