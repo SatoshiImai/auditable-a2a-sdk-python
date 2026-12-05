@@ -4,6 +4,8 @@ A session of a version this verifier does not implement, or whose version is not
 (§4.1, §11 Inputs); its records are still verified as a-MCP records.
 """
 
+import copy
+import json
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -127,7 +129,26 @@ class _CheckpointState:
     amcp: VerifyCheckpoint
     read: tuple[_ReadRecord, ...]
     countersignature_required: bool
+    # For each session a record before the checkpoint belongs to, what its signatures were checked against.
+    checked_against: Mapping[str, str]
     # end class
+
+
+def _checked_against_of(session: Session | None) -> str:
+    """What a session's records were checked against (§5.1), or that it was not passed at all.
+
+    Its level, the version it was opened for, and its key snapshot. a-MCP does not check again what came before a
+    checkpoint, so a session whose answer would differ now cannot be gone on with.
+    """
+    if session is None:
+        return 'absent'
+        # end if
+    return json.dumps(
+        [str(session.level), session.version, session.attestation_keys, session.key_snapshot],
+        sort_keys=True,
+        default=str,
+    )
+    # end def
 
 
 # A checkpoint is a handle; its state is held here, so a caller cannot make one up.
@@ -139,13 +160,18 @@ _REPORT_FIELDS: Final = ('mutates', 'egress', 'target_resource', 'action_context
 
 
 def _read_of(record: SealedRecord) -> _ReadRecord:
-    """What §11's checks read of `record`."""
+    """What §11's checks read of `record`: a copy, so a caller that changes its records afterwards changes nothing."""
+    if not isinstance(record.event, Mapping):
+        return _ReadRecord(seq=record.seq, event={})
+        # end if
     fields = (
         (*_READ_FIELDS, *_REPORT_FIELDS)
         if record.event.get('action_type') == EXECUTION_REPORT_ACTION_TYPE
         else _READ_FIELDS
     )
-    return _ReadRecord(seq=record.seq, event={name: record.event[name] for name in fields if name in record.event})
+    return _ReadRecord(
+        seq=record.seq, event={name: copy.deepcopy(record.event[name]) for name in fields if name in record.event}
+    )
     # end def
 
 
@@ -213,8 +239,8 @@ def verify_a2a_ledger(
         The report.
 
     Raises:
-        AmcpUsageError: `resume_from` was not returned by a verification, or whether records must be countersigned
-            has changed since it was (verify the whole partition then).
+        AmcpUsageError: `resume_from` was not returned by a verification, or whether records must be countersigned,
+            or a session holding records before it, is passed otherwise than then (verify the whole partition then).
     """
     unchecked: list[str] = []
     known: list[Session] = []
@@ -259,7 +285,8 @@ def verify_a2a_ledger(
     if countersignature_required is None:
         countersignature_required = any(session.countersign == Countersign.HOST for session in sessions)
         # end if
-    resumed = _resumed_state(resume_from, countersignature_required)
+    by_session = {session.session_id: session for session in sessions}
+    resumed = _resumed_state(resume_from, countersignature_required, by_session)
     amcp = verify_ledger(
         records,
         anchored_digest,
@@ -312,8 +339,18 @@ def verify_a2a_ledger(
         raise RuntimeError('a-MCP returned no checkpoint; auditable-mcp-sdk 0.5.1 or later is required')
         # end if
     checkpoint = A2aVerifyCheckpoint(count=amcp_checkpoint.count, computed_digest=amcp_checkpoint.computed_digest)
+    checked_against: dict[str, str] = {}
+    for record in read:
+        session_id = record.event.get('session_id')
+        if isinstance(session_id, str) and session_id not in checked_against:
+            checked_against[session_id] = _checked_against_of(by_session.get(session_id))
+            # end if
+        # end for
     _CHECKPOINT_STATES[checkpoint] = _CheckpointState(
-        amcp=amcp_checkpoint, read=read, countersignature_required=countersignature_required
+        amcp=amcp_checkpoint,
+        read=read,
+        countersignature_required=countersignature_required,
+        checked_against=checked_against,
     )
     return A2aVerifyReport(
         amcp=amcp,
@@ -326,17 +363,20 @@ def verify_a2a_ledger(
     # end def
 
 
-def _resumed_state(checkpoint: A2aVerifyCheckpoint | None, countersignature_required: bool) -> _CheckpointState | None:
+def _resumed_state(
+    checkpoint: A2aVerifyCheckpoint | None, countersignature_required: bool, by_session: Mapping[str, Session]
+) -> _CheckpointState | None:
     """The state a verification goes on from, or None for a verification from genesis.
 
     Raises:
         AmcpUsageError: The checkpoint was not returned by a verification, or was made under another countersignature
-            requirement, which decides what a-MCP found before it.
+            requirement or with a session holding records before it passed otherwise; either decides what a-MCP found
+            before it.
     """
     if checkpoint is None:
         return None
         # end if
-    state = _CHECKPOINT_STATES.get(checkpoint)
+    state = _CHECKPOINT_STATES.get(checkpoint) if isinstance(checkpoint, A2aVerifyCheckpoint) else None
     if state is None:
         raise AmcpUsageError('resume_from must be the checkpoint a verification returned, not a made-up position')
         # end if
@@ -345,6 +385,14 @@ def _resumed_state(checkpoint: A2aVerifyCheckpoint | None, countersignature_requ
             'resume_from was made under another countersignature requirement; verify the whole partition instead'
         )
         # end if
+    for session_id, then in state.checked_against.items():
+        if _checked_against_of(by_session.get(session_id)) != then:
+            raise AmcpUsageError(
+                f'session {session_id} is not passed as it was when resume_from was made (its level, version or key '
+                'snapshot, or whether it is passed at all); verify the whole partition instead'
+            )
+            # end if
+        # end for
     return state
     # end def
 

@@ -1,5 +1,6 @@
 """Going on from where a verification of a partition stopped reports what one of the whole partition would (§11)."""
 
+import copy
 import dataclasses
 from typing import Any
 
@@ -152,5 +153,55 @@ async def test_refuses_to_go_on_once_a_level_2_session_first_appears() -> None:
     with_level_2 = [*sessions, SessionEvidence(session_id='level-2-session', level=Level.L2)]
     with pytest.raises(AmcpUsageError):
         verify_a2a_ledger(records[3:], with_level_2, resume_from=first.checkpoint)
+        # end with
+    # end def
+
+
+async def test_refuses_to_go_on_once_a_session_holding_records_before_the_checkpoint_is_passed_otherwise() -> None:
+    records, sessions = await _eventful()
+    first = verify_a2a_ledger(records[:4], sessions)
+    one, *others = sessions
+    snapshot = [
+        dataclasses.replace(one, key_snapshot={'keys': []}, attestation_keys='https://agent.example/keys'),
+        *others,
+    ]
+    with pytest.raises(AmcpUsageError):
+        verify_a2a_ledger(records[4:], snapshot, resume_from=first.checkpoint)
+        # end with
+    with pytest.raises(AmcpUsageError):
+        verify_a2a_ledger(records[4:], others, resume_from=first.checkpoint)
+        # end with
+    # end def
+
+
+async def test_goes_on_when_a_session_is_first_seen_after_the_checkpoint() -> None:
+    records, sessions = await _eventful()
+    one = sessions[0]
+    cut = next(index for index, record in enumerate(records) if record.event.get('session_id') == one.session_id) + 1
+    first = verify_a2a_ledger(records[:cut], [one])
+    resumed = verify_a2a_ledger(records[cut:], sessions, resume_from=first.checkpoint)
+    assert _compared(resumed) == _compared(verify_a2a_ledger(records, sessions))
+    # end def
+
+
+async def test_reads_what_a_record_carried_when_it_was_read_whatever_the_caller_changes_afterwards() -> None:
+    records, sessions = await _eventful()
+    copies = copy.deepcopy(records)
+    first = verify_a2a_ledger(copies[:6], sessions)
+    for record in copies[:6]:
+        context = record.event.get('action_context')
+        if isinstance(context, dict):
+            context['attemptId'] = 'changed'
+            # end if
+        # end for
+    resumed = verify_a2a_ledger(copies[6:], sessions, resume_from=first.checkpoint)
+    assert _compared(resumed) == _compared(verify_a2a_ledger(records, sessions))
+    # end def
+
+
+async def test_refuses_what_is_not_a_checkpoint_as_a_usage_error() -> None:
+    records, sessions = await _eventful()
+    with pytest.raises(AmcpUsageError):
+        verify_a2a_ledger(records[1:], sessions, resume_from='checkpoint')  # type: ignore[arg-type]
         # end with
     # end def

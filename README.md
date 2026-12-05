@@ -80,7 +80,7 @@ pip install 'auditable-a2a-sdk[http] @ git+https://github.com/SatoshiImai/audita
 pip install 'auditable-a2a-sdk[a2a] @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.5'       # with a2a-sdk
 ```
 
-It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-python) `v0.5.0`, which pip installs
+It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-python) `v0.5.1`, which pip installs
 from its tag.
 
 | Module | Contents | Extra |
@@ -404,9 +404,11 @@ report = verify_a2a_ledger(new_records, sessions, resume_from=first.checkpoint)
 Only a-MCP's recomputation goes on from where it stopped (its `resume_from`, with what its README says of it). The
 checks of §11 run again over every record read, against the sessions as you pass them then: a session that has
 ended since changes what they find. The checkpoint keeps of each record only the fields those checks read. It is
-made only by a verification, and is refused if made up, once whether records must be countersigned has changed, or
-once a Level-2 session first appears (verify the whole partition then: a-MCP's verification of what came before was
-made without a signature checker, or under the other requirement).
+made only by a verification, and is refused if made up, once whether records must be countersigned has changed,
+once a Level-2 session first appears, or once a session holding records before the checkpoint is passed otherwise
+(its level, version or key snapshot, or whether it is passed at all). Verify the whole partition then: a-MCP does not
+check again the signatures before the checkpoint, which were checked against the sessions as they were. A session
+first seen after the checkpoint is no reason to refuse.
 
 ### Notes
 
