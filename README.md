@@ -75,12 +75,12 @@ SDK wraps are the ones the SDK serves every binding with. The tests and the walk
 Releases are published as tags of this repository, not to PyPI:
 
 ```bash
-pip install 'auditable-a2a-sdk @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.4'            # the core
-pip install 'auditable-a2a-sdk[http] @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.4'      # with httpx
-pip install 'auditable-a2a-sdk[a2a] @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.4'       # with a2a-sdk
+pip install 'auditable-a2a-sdk @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.5'            # the core
+pip install 'auditable-a2a-sdk[http] @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.5'      # with httpx
+pip install 'auditable-a2a-sdk[a2a] @ git+https://github.com/SatoshiImai/auditable-a2a-sdk-python.git@v0.1.5'       # with a2a-sdk
 ```
 
-It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-python) `v0.5.0`, which pip installs
+It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-python) `v0.5.1`, which pip installs
 from its tag.
 
 | Module | Contents | Extra |
@@ -390,6 +390,26 @@ Pass the sessions as the audit host stores them (`SessionState`), or as `Session
 rules of the version it was opened for, and whether its records must be countersigned comes from its own
 `countersign`. A session of a version this verifier does not implement is reported as unchecked, not as a
 finding.
+
+A partition that keeps growing need not be recomputed from genesis each time. Keep the `checkpoint` a report
+returns, and verify only the records sealed since, going on from it; the report is the one a verification of the
+whole partition would return.
+
+```python
+first = verify_a2a_ledger(records, sessions)
+# later, once the partition has grown
+report = verify_a2a_ledger(new_records, sessions, resume_from=first.checkpoint)
+```
+
+Only a-MCP's recomputation goes on from where it stopped (its `resume_from`, with what its README says of it). The
+checks of §11 run again over every record read, against the sessions as you pass them then: a session that has
+ended since changes what they find. The checkpoint keeps of each record only the fields those checks read. It is
+made only by a verification, and is refused if made up, once whether records must be countersigned has changed,
+once a Level-2 session is passed where none was before or none where one was, or once a session holding records before the
+checkpoint is passed otherwise
+(its level, version or key snapshot, or whether it is passed at all). Verify the whole partition then: a-MCP does not
+check again the signatures before the checkpoint, which were checked against the sessions as they were. A session
+first seen after the checkpoint is no reason to refuse.
 
 ### Notes
 

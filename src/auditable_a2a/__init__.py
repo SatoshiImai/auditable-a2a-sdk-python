@@ -90,6 +90,7 @@ from auditable_a2a.session_store import (
 from auditable_a2a.verify import (
     TIER1_FALLBACK,
     A2aFinding,
+    A2aVerifyCheckpoint,
     A2aVerifyReport,
     Finding,
     RecordAfterClose,
@@ -97,7 +98,7 @@ from auditable_a2a.verify import (
     verify_a2a_ledger,
 )
 
-__version__ = '0.1.4'
+__version__ = '0.1.5'
 
 __all__ = [
     '__version__',
@@ -167,6 +168,7 @@ __all__ = [
     'RecordFailure',
     'TIER1_FALLBACK',
     'A2aFinding',
+    'A2aVerifyCheckpoint',
     'A2aVerifyReport',
     'Finding',
     'RecordAfterClose',
