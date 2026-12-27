@@ -1,7 +1,9 @@
 """A checkpoint of a partition kept outside the process and read back goes on as the one it was exported from."""
 
 import json
+import tomllib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -152,4 +154,36 @@ async def test_is_refused_when_the_text_is_not_what_it_wrote(change: Callable[[d
     with pytest.raises(CheckpointRefused):
         import_a2a_checkpoint(json.dumps(written), trust_storage=True, context=CONTEXT)
         # end with
+    # end def
+
+
+async def test_is_refused_when_it_carries_less_of_what_was_read_than_its_a_mcp_checkpoint_counts() -> None:
+    serialized, _records, _sessions = await _exported(5)
+    written = json.loads(serialized)
+    written['state']['read'].pop()
+
+    with pytest.raises(CheckpointRefused):
+        import_a2a_checkpoint(json.dumps(written), trust_storage=True, context=CONTEXT)
+        # end with
+    # end def
+
+
+async def test_is_refused_as_checkpoint_refused_however_deep_it_nests_or_with_nan() -> None:
+    serialized, _records, _sessions = await _exported(5)
+    deep = serialized.replace('"format":', '"deep":' + '[' * 100_000 + '"x"' + ']' * 100_000 + ',"format":', 1)
+    nan = serialized.replace('"level_2":false', '"level_2":NaN', 1).replace('"level_2":true', '"level_2":NaN', 1)
+
+    for text in (deep, nan):
+        assert text != serialized
+        with pytest.raises(CheckpointRefused):
+            import_a2a_checkpoint(text, trust_storage=True, context=CONTEXT)
+            # end with
+        # end for
+    # end def
+
+
+def test_the_version_a_checkpoint_is_written_under_is_the_package_version() -> None:
+    pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text())
+
+    assert pyproject['project']['version'] == VERSION
     # end def

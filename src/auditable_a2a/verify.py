@@ -599,7 +599,7 @@ def export_a2a_checkpoint(checkpoint: A2aVerifyCheckpoint, *, context: str) -> s
             'sdk': _CHECKPOINT_SDK,
             'context': name,
             'count': checkpoint.count,
-            'computed_digest': _json_value(checkpoint.computed_digest, 'the computed digest'),
+            'computedDigest': _json_value(checkpoint.computed_digest, 'the computed digest'),
             'amcp': export_checkpoint(state.amcp, context=name),
             'state': {
                 'read': [
@@ -638,6 +638,19 @@ def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], cont
         CheckpointRefused: `trust_storage` is not True, `context` differs or is empty, or the text was not written by
             `export_a2a_checkpoint` of this SDK version over a-MCP of the version this SDK runs on.
     """
+    try:
+        return _a2a_checkpoint_from(serialized, trust_storage, context)
+    except CheckpointRefused:
+        raise
+    except (ValueError, TypeError, OverflowError, RecursionError) as error:
+        # A text nested past what the interpreter can walk, or otherwise not of this SDK's form.
+        raise CheckpointRefused(f'a checkpoint does not read back: {type(error).__name__}') from error
+        # end try
+    # end def
+
+
+def _a2a_checkpoint_from(serialized: str, trust_storage: object, context: str) -> A2aVerifyCheckpoint:
+    """What `import_a2a_checkpoint` answers, read from the text; any failure but a refusal is the caller's to wrap."""
     if trust_storage is not True:
         raise CheckpointRefused('a checkpoint is imported only when the caller trusts its storage (trust_storage=True)')
         # end if
@@ -646,7 +659,7 @@ def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], cont
         raise CheckpointRefused('a checkpoint is text')
         # end if
     try:
-        written = json.loads(serialized)
+        written = json.loads(serialized, parse_constant=_refuse_constant)
     except ValueError as error:
         raise CheckpointRefused('a checkpoint is not JSON') from error
         # end try
@@ -666,7 +679,7 @@ def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], cont
         raise CheckpointRefused('a checkpoint carries a-MCP checkpoint as text')
         # end if
     amcp = import_checkpoint(written['amcp'], trust_storage=True, context=name)
-    if written.get('count') != amcp.count or written.get('computed_digest') != amcp.computed_digest:
+    if written.get('count') != amcp.count or written.get('computedDigest') != amcp.computed_digest:
         raise CheckpointRefused('a checkpoint does not say the count and digest its a-MCP checkpoint holds')
         # end if
     state = written.get('state')
@@ -675,11 +688,14 @@ def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], cont
         # end if
     read: list[_ReadRecord] = []
     for item in state['read']:
-        if not isinstance(item, dict) or not isinstance(item.get('event'), dict):
+        if not isinstance(item, dict) or not isinstance(item.get('event'), dict) or 'seq' not in item:
             raise CheckpointRefused('state.read is not of the form this SDK writes')
             # end if
-        read.append(_ReadRecord(seq=item.get('seq'), event=item['event']))  # type: ignore[arg-type]
+        read.append(_ReadRecord(seq=item['seq'], event=item['event']))
         # end for
+    if len(read) != amcp.count:
+        raise CheckpointRefused('a checkpoint does not carry what was read of every record its a-MCP checkpoint counts')
+        # end if
     pairs = state.get('checked_against')
     if not isinstance(pairs, list) or not all(
         isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) for part in pair) for pair in pairs
@@ -700,4 +716,14 @@ def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], cont
         level_2=level_2,
     )
     return checkpoint
+    # end def
+
+
+def _refuse_constant(name: str) -> object:
+    """NaN and the infinities, which this SDK never writes.
+
+    Raises:
+        CheckpointRefused: Always.
+    """
+    raise CheckpointRefused(f'a checkpoint holds {name}, which this SDK never writes')
     # end def
