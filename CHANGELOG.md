@@ -3,6 +3,15 @@
 Changes to the Auditable A2A Python SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.6 - 2026-12-27
+
+- **A checkpoint can be kept outside the process.** `export_a2a_checkpoint` writes a checkpoint
+  `verify_a2a_ledger` returned as text, carrying a-MCP's checkpoint, and `import_a2a_checkpoint` reads it back as
+  one to pass as `resume_from`. An import requires the caller to vouch for the storage (`trust_storage=True`, with
+  no default) and to name the same `context`, and reads back only text this SDK wrote at this version. A refusal is
+  a-MCP's `CheckpointRefused`. Nothing else changes.
+- Depends on `auditable-mcp-sdk` `v0.5.2`, which adds the export and import to a-MCP's checkpoint.
+
 ## 0.1.5 - 2026-12-05
 
 - **Verification goes on from a checkpoint.** `verify_a2a_ledger` returns a `checkpoint` on the report and takes

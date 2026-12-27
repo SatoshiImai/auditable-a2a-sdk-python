@@ -37,6 +37,8 @@ _ONLY_IN_PYTHON: Final[dict[str, str]] = {
     'SessionStoreError': 'the exception a `SessionStore` raises; TypeScript catches whatever `put` throws',
 }
 _ONLY_IN_TYPESCRIPT: Final[dict[str, str]] = {
+    'ExportA2aCheckpointOptions': 'an options object; Python takes keyword arguments',
+    'ImportA2aCheckpointOptions': 'an options object; Python takes keyword arguments',
     'VERSION': 'the package version; Python exposes it as `__version__`',
     'agent_card_params_schema': 'a Zod schema; Python validates through the pydantic model',
     'audit_credentials_schema': 'a Zod schema; Python validates through the pydantic model',

@@ -95,10 +95,13 @@ from auditable_a2a.verify import (
     Finding,
     RecordAfterClose,
     SessionEvidence,
+    export_a2a_checkpoint,
+    import_a2a_checkpoint,
     verify_a2a_ledger,
 )
+from auditable_a2a.version import VERSION
 
-__version__ = '0.1.5'
+__version__ = VERSION
 
 __all__ = [
     '__version__',
@@ -169,6 +172,8 @@ __all__ = [
     'TIER1_FALLBACK',
     'A2aFinding',
     'A2aVerifyCheckpoint',
+    'export_a2a_checkpoint',
+    'import_a2a_checkpoint',
     'A2aVerifyReport',
     'Finding',
     'RecordAfterClose',

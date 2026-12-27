@@ -10,16 +10,19 @@ import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from auditable_mcp import (
     AmcpUsageError,
+    CheckpointRefused,
     ExpectedIdentity,
     KeyRegistryVerifier,
     KeyRole,
     SealedRecord,
     VerifyCheckpoint,
     VerifyReport,
+    export_checkpoint,
+    import_checkpoint,
     verify_ledger,
 )
 from auditable_mcp.verify import CountersignatureChecker
@@ -28,6 +31,7 @@ from auditable_a2a.execution_report import EXECUTION_REPORT_ACTION_TYPE, is_exec
 from auditable_a2a.keys import registry_from_jwks
 from auditable_a2a.models import EXTENSION_URI, Countersign, Level
 from auditable_a2a.session_store import SessionAnomaly, SessionEnd, SessionState
+from auditable_a2a.version import VERSION
 
 
 class A2aFinding(StrEnum):
@@ -525,4 +529,175 @@ def _resolved(attempt_id: str, own: list[_ReadRecord]) -> bool:
         )
         for record in own
     )
+    # end def
+
+
+_CHECKPOINT_FORMAT: Final = 'auditable-a2a-checkpoint/1'
+_CHECKPOINT_SDK: Final = f'auditable-a2a-sdk-python@{VERSION}'
+
+
+def _json_value(value: object, where: str) -> object:
+    """A value written as JSON as it is, or refused: one JSON would not give back alike.
+
+    Raises:
+        CheckpointRefused: The value is of a type, or a float, JSON cannot give back alike.
+    """
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+        # end if
+    if isinstance(value, float):
+        if value != value or value in (float('inf'), float('-inf')):
+            raise CheckpointRefused(f'{where} is a float JSON cannot hold')
+            # end if
+        return value
+        # end if
+    if isinstance(value, list):
+        return [_json_value(item, where) for item in value]
+        # end if
+    if isinstance(value, Mapping) and all(isinstance(key, str) for key in value):
+        return {key: _json_value(item, where) for key, item in value.items()}
+        # end if
+    raise CheckpointRefused(f'{where} is a {type(value).__name__}, which a checkpoint cannot carry')
+    # end def
+
+
+def _context_of(context: object) -> str:
+    if not isinstance(context, str) or not context:
+        raise CheckpointRefused('a checkpoint is exported and imported under a context, a non-empty string')
+        # end if
+    return context
+    # end def
+
+
+def export_a2a_checkpoint(checkpoint: A2aVerifyCheckpoint, *, context: str) -> str:
+    """Write a checkpoint `verify_a2a_ledger` returned as text.
+
+    The text is kept outside this process and read back by `import_a2a_checkpoint` in a process running this same
+    SDK version. It carries a-MCP's checkpoint, exported under the same context, and what §11's checks read of each
+    record, so it grows with the partition.
+
+    Args:
+        checkpoint: A checkpoint a verification returned.
+        context: What the checkpoint is of, as the caller names it (the partition): an import must name it alike.
+            It tells one partition's checkpoint from another's; it is stored as written and defends nothing.
+
+    Returns:
+        The checkpoint as text.
+
+    Raises:
+        CheckpointRefused: `checkpoint` is not one a verification returned, `context` is empty, or a record read holds
+            a value JSON cannot give back alike.
+    """
+    state = _CHECKPOINT_STATES.get(checkpoint) if isinstance(checkpoint, A2aVerifyCheckpoint) else None
+    if state is None:
+        raise CheckpointRefused('only a checkpoint a verification returned is exported')
+        # end if
+    name = _context_of(context)
+    return json.dumps(
+        {
+            'format': _CHECKPOINT_FORMAT,
+            'sdk': _CHECKPOINT_SDK,
+            'context': name,
+            'count': checkpoint.count,
+            'computed_digest': _json_value(checkpoint.computed_digest, 'the computed digest'),
+            'amcp': export_checkpoint(state.amcp, context=name),
+            'state': {
+                'read': [
+                    {
+                        'seq': _json_value(record.seq, 'a record read'),
+                        'event': _json_value(record.event, 'a record read'),
+                    }
+                    for record in state.read
+                ],
+                'countersignature_required': state.countersignature_required,
+                'checked_against': [[session, against] for session, against in state.checked_against.items()],
+                'level_2': state.level_2,
+            },
+        },
+        separators=(',', ':'),
+        allow_nan=False,
+    )
+    # end def
+
+
+def import_a2a_checkpoint(serialized: str, *, trust_storage: Literal[True], context: str) -> A2aVerifyCheckpoint:
+    """Read a checkpoint `export_a2a_checkpoint` wrote back, as one to pass as `resume_from`.
+
+    Going on from it reports what going on from the checkpoint that was exported would. The caller vouches for where
+    it was kept; its a-MCP checkpoint is read back under the same trust and context.
+
+    Args:
+        serialized: Text `export_a2a_checkpoint` wrote.
+        trust_storage: True: the caller trusts where the text was kept as it trusts this verifier's memory.
+        context: As named when it was exported.
+
+    Returns:
+        A checkpoint to pass as `resume_from`.
+
+    Raises:
+        CheckpointRefused: `trust_storage` is not True, `context` differs or is empty, or the text was not written by
+            `export_a2a_checkpoint` of this SDK version over a-MCP of the version this SDK runs on.
+    """
+    if trust_storage is not True:
+        raise CheckpointRefused('a checkpoint is imported only when the caller trusts its storage (trust_storage=True)')
+        # end if
+    name = _context_of(context)
+    if not isinstance(serialized, str):
+        raise CheckpointRefused('a checkpoint is text')
+        # end if
+    try:
+        written = json.loads(serialized)
+    except ValueError as error:
+        raise CheckpointRefused('a checkpoint is not JSON') from error
+        # end try
+    if not isinstance(written, dict):
+        raise CheckpointRefused('a checkpoint is not an object')
+        # end if
+    if written.get('format') != _CHECKPOINT_FORMAT:
+        raise CheckpointRefused(f'a checkpoint of format {written.get("format")!r} is not one this SDK reads')
+        # end if
+    if written.get('sdk') != _CHECKPOINT_SDK:
+        raise CheckpointRefused(f'a checkpoint written by {written.get("sdk")!r} is read back only by that SDK')
+        # end if
+    if written.get('context') != name:
+        raise CheckpointRefused('a checkpoint is imported under the context it was exported under')
+        # end if
+    if not isinstance(written.get('amcp'), str):
+        raise CheckpointRefused('a checkpoint carries a-MCP checkpoint as text')
+        # end if
+    amcp = import_checkpoint(written['amcp'], trust_storage=True, context=name)
+    if written.get('count') != amcp.count or written.get('computed_digest') != amcp.computed_digest:
+        raise CheckpointRefused('a checkpoint does not say the count and digest its a-MCP checkpoint holds')
+        # end if
+    state = written.get('state')
+    if not isinstance(state, dict) or not isinstance(state.get('read'), list):
+        raise CheckpointRefused('state is not of the form this SDK writes')
+        # end if
+    read: list[_ReadRecord] = []
+    for item in state['read']:
+        if not isinstance(item, dict) or not isinstance(item.get('event'), dict):
+            raise CheckpointRefused('state.read is not of the form this SDK writes')
+            # end if
+        read.append(_ReadRecord(seq=item.get('seq'), event=item['event']))  # type: ignore[arg-type]
+        # end for
+    pairs = state.get('checked_against')
+    if not isinstance(pairs, list) or not all(
+        isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) for part in pair) for pair in pairs
+    ):
+        raise CheckpointRefused('state.checked_against is not a list of pairs of strings')
+        # end if
+    countersignature_required = state.get('countersignature_required')
+    level_2 = state.get('level_2')
+    if not isinstance(countersignature_required, bool) or not isinstance(level_2, bool):
+        raise CheckpointRefused('state is not of the form this SDK writes')
+        # end if
+    checkpoint = A2aVerifyCheckpoint(count=amcp.count, computed_digest=amcp.computed_digest)
+    _CHECKPOINT_STATES[checkpoint] = _CheckpointState(
+        amcp=amcp,
+        read=tuple(read),
+        countersignature_required=countersignature_required,
+        checked_against={session: against for session, against in pairs},
+        level_2=level_2,
+    )
+    return checkpoint
     # end def
