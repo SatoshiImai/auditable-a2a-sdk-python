@@ -679,7 +679,8 @@ def _a2a_checkpoint_from(serialized: str, trust_storage: object, context: str) -
         raise CheckpointRefused('a checkpoint carries a-MCP checkpoint as text')
         # end if
     amcp = import_checkpoint(written['amcp'], trust_storage=True, context=name)
-    if written.get('count') != amcp.count or written.get('computedDigest') != amcp.computed_digest:
+    count = written.get('count')
+    if type(count) is not int or count != amcp.count or written.get('computedDigest') != amcp.computed_digest:
         raise CheckpointRefused('a checkpoint does not say the count and digest its a-MCP checkpoint holds')
         # end if
     state = written.get('state')

@@ -141,6 +141,7 @@ def _amcp_context(written: dict[str, Any]) -> None:
         pytest.param(lambda w: w.update(sdk='auditable-a2a-sdk-python@0.1.5'), id='another SDK version'),
         pytest.param(lambda w: w.update(sdk=f'auditable-a2a-sdk-ts@{VERSION}'), id='another language'),
         pytest.param(lambda w: w.update(count=1), id='a count its a-MCP checkpoint does not hold'),
+        pytest.param(lambda w: w.update(count=float(w['count'])), id='a count that is not an int'),
         pytest.param(_amcp_context, id='an a-MCP checkpoint under another context'),
         pytest.param(lambda w: w.pop('amcp'), id='no a-MCP checkpoint'),
         pytest.param(lambda w: w['state'].pop('level_2'), id='a state missing a field'),
